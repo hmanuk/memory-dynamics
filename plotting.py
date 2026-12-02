@@ -1,9 +1,9 @@
-"""The figures and animation of the demo notebook: producing visuals of an Ising spin glass instance and of a run of memory dynamics.
+""" Visuals of Ising spin glass instances and of memory dynamics.
 
 Contents
   show_instance     Figure: the bonds, and the planted ground state with the bonds it violates
-  show_evolution    Figure: the lattice at up to four moments, and energy, spins, and memories over the run
-  show_frozen       Figure: the energy from the same start with the memory on and with the memory frozen
+  show_evolution    Figure: four static snapshots of the lattice, with energy, spins, and memories over the run
+  show_frozen       Figure: trace of energies comparing dynamics with the memory on and with the memory frozen
   movie, show_gif   a GIF of a run, and a way to show it in a notebook
   Lattice           the lattice picture itself
 """

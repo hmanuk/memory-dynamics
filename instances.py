@@ -37,11 +37,9 @@ def energy(sigma, instance):
 def planted_loops(L=16, alpha=0.3, seed=0):
     """Planted frustrated loops (Hen et al. 2015), built as in Sheldon et al. (2019).
 
-    round(alpha * L**2) random loops, each at least 6 bonds long, are added together. Each loop is the closed part of a
-    random walk that stops when it first returns to a site it has visited; Sheldon et al. do not say whether their walk
-    may step straight back, and ours never does. Each loop asks all its bonds but one to agree, so at best it violates
-    one bond. The all-up setting does exactly that on every loop, so it is a ground state with a known energy. Finally a
-    random relabeling of which direction is "up" on each spin hides that solution."""
+    Constructed from round(alpha * L**2) random loops, each at least 6 bonds long, that are added together. Each loop is the closed part of a
+    random walk that stops when it first returns to a site it has visited, with no backtracking. At most one bond is violated in each loop. 
+    By construction, the all +1 state is a ground state. A random relabeling (gauge transformation) of the spins hides that solution."""
     if L < 3:
         raise ValueError('L must be at least 3: smaller lattices hold no loop of 6 bonds')
     n_loops = round(alpha * L * L)
