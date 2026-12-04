@@ -1,4 +1,4 @@
-""" Visuals of Ising spin glass instances and of memory dynamics.
+"""Visuals of Ising spin glass instances and of memory dynamics.
 
 Contents
   show_instance     Figure: the bonds, and the planted ground state with the bonds it violates
@@ -57,8 +57,7 @@ def _num(value, digits=10):
 
 
 def _spin_label(relative, t_ref=None):
-    """Label of the spin colorbar and traces: s_i(t), times the spin's final sign sigma_i(t_end) when relative. t_ref:
-    the simulation time of the run's last record, written in place of t_end when a picture ends before it."""
+    """Label of the spin colorbar and traces: s_i(t), times sigma_i(t_end) when relative (t_ref: a number for t_end)."""
     if not relative:
         return r'$s_i(t)$'
     end = r't_{\mathrm{end}}' if t_ref is None else _num(t_ref)
@@ -87,21 +86,20 @@ def _memory_ticks():
 
 
 def _save(fig, path):
+    """Save the figure to `path`, if one is given, making its folder first."""
     if path:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path, bbox_inches='tight', pad_inches=0.05)
 
 
 def _flipped(s, lo, hi):
-    """Whether each spin's sign changed between any two consecutive records lo to hi of s (records, L, L), even if it
-    changed back. Shape (L * L,)."""
+    """Whether each spin's sign changed between any two consecutive records lo to hi of s, even if it changed back."""
     sigma = signs(s[lo:hi + 1].reshape(hi + 1 - lo, -1))
     return (sigma[1:] != sigma[:-1]).any(axis=0)
 
 
 def _recent(result, frame, recent):
-    """The spins whose sign changed in the simulation time (t - recent, t], t being that of record `frame` (None if
-    recent = 0). The window starts at the record _lookback picks, so it can reach further back."""
+    """The spins whose sign changed from the record _lookback picks to record `frame` (None if recent = 0)."""
     _check_recent(recent)
     if recent == 0:
         return None
@@ -131,11 +129,17 @@ def _check_recent(recent, none_ok=False):
 class Lattice:
     """A picture of the lattice: dots are spins, lines are bonds.
 
-    reference: the +-1 signs (L, L) the spins are measured against (default all +1). update rings the spins passed as
-    `flipped`. size scales the dots and lines, which also shrink on larger lattices. Small gray dots are spins with no
-    bond. A bond that leaves at one edge comes back in at the opposite edge."""
+    Small gray dots are spins with no bond. A bond that leaves at one edge comes back in at the opposite edge.
+
+    Args:
+        ax (matplotlib.axes.Axes): the axes to draw on.
+        instance (Instance): the Ising instance.
+        reference (array, shape (L, L), or None): the +-1 signs that the spins are measured against (default: all +1).
+        size (float): scales the dots and lines, which also shrink on larger lattices.
+    """
 
     def __init__(self, ax, instance, reference=None, size=1.0):
+        """Draw the bonds and the dots."""
         L = instance.L
         self.instance, self.reference = instance, np.ones((L, L)) if reference is None else reference
         segments, self.index = _segments(instance)
@@ -160,8 +164,16 @@ class Lattice:
         ax.spines[:].set_visible(False)
 
     def update(self, s, x=None, flipped=None):
-        """Show continuous spins s (shape (L, L)) and memories x (shape (2, L, L)); with x = None the bonds are gray.
-        flipped: True for each spin to ring (shape (L, L) or (L * L,)); None rings none."""
+        """Show one state of the lattice.
+
+        Args:
+            s (float array, shape (L, L)): continuous spins.
+            x (float array, shape (2, L, L), or None): memories, laid out as J (None: the bonds are gray).
+            flipped (bool array, shape (L, L) or (L * L,), or None): True for each spin to ring (None: no rings).
+
+        Returns:
+            Lattice: itself, so that calls can be chained.
+        """
         J, sigma = self.instance.J, signs(s)
         violated = np.concatenate([(J[d] * sigma * np.roll(sigma, -1, d) < 0).ravel() for d in range(2)])
         self.glow.set_linewidths(self.halo * violated[self.index])
@@ -203,6 +215,7 @@ def _segments(instance):
 
 
 def _colorbar(fig, mappable, rect, label, ticks, ticklabels=None, label_on_top=False, ticksize=7.5):
+    """A horizontal colorbar in the rectangle rect of the figure, with a label and ticks."""
     cax = fig.add_axes(rect)
     bar = fig.colorbar(mappable, cax=cax, orientation='horizontal', ticks=ticks)
     if ticklabels:
@@ -253,8 +266,18 @@ def _reference(result, relative=True):
 
 
 def show_instance(instance, path=None):
-    """The instance in one picture: its bonds (gray J > 0, green J < 0, as wide as |J|), its planted ground state on the
-    dots (red +1, blue -1), and an orange glow under the bonds that even the ground state violates."""
+    """Figure: the instance's bonds and its planted ground state.
+
+    Bonds are gray for J > 0 and green for J < 0, and as wide as |J|. The dots show the planted ground state (red +1,
+    blue -1), and an orange glow marks the bonds that even the ground state violates.
+
+    Args:
+        instance (Instance): the Ising instance.
+        path (str or None): where to save the figure (None: do not save it).
+
+    Returns:
+        None: the figure is shown.
+    """
     if instance.solution is None:
         raise ValueError('show_instance needs a solution, and this instance has none')
     with plt.rc_context(STYLE):
@@ -365,13 +388,13 @@ def _energy_axis(ax, t, E, label=None):
 
 
 def _check_spins(spins):
+    """Raise ValueError unless `spins` is 'rows' or 'traces'."""
     if spins not in ('rows', 'traces'):
         raise ValueError("spins: give 'rows' (one row per spin, colored by its value) or 'traces' (one line per spin)")
 
 
 def _over_time(ax_E, ax_s, ax_x, instance, t, E, s, x, reference, spins):
-    """Panels b-d of show_evolution and the right of the animation: the energy, every spin with a bond (spins: as in
-    show_evolution), and every bond's memory over simulation time. Returns the top of the energy axis."""
+    """Panels b-d of show_evolution and the right of the animation; returns the top of the energy axis."""
     bonded, on = has_bond(instance), (instance.J != 0).ravel()
     ss, xs = s.reshape(len(t), -1)[:, bonded], x.reshape(len(t), -1)[:, on]
     top = _energy_axis(ax_E, t, E)
@@ -393,16 +416,28 @@ def _over_time(ax_E, ax_s, ax_x, instance, t, E, s, x, reference, spins):
 
 
 def show_evolution(instance, result, times=None, window=None, relative=True, recent=100, spins='rows', path=None):
-    """One run in four views: (a) the lattice at up to four moments, and over simulation time (b) the energy, (c) every
-    spin that has a bond, and (d) every bond's memory; dashed lines in b-d mark the moments of a. In a, a dark ring
-    marks a spin that changed sign at least once in the simulation time (t - recent, t], t being that moment (recent=0:
-    no rings).
+    """Figure: one run in four views.
 
-    window = (start, end), in simulation time, shows only that stretch of the run. times: one to four moments, in
-    simulation time (default: four, spread over the window), each shown at the nearest record. relative: measure the
-    spins against the signs of the run's last record (default), or show them as they are. spins: 'rows' (default)
-    draws c as one row per spin, colored by its value, in the order the spins last changed sign (first to settle at the
-    top); 'traces' draws one line per spin, red above 0 and blue below."""
+    (a) The lattice at up to four moments, and over simulation time (b) the energy, (c) every spin that has a bond, and
+    (d) every bond's memory. Dashed lines in b-d mark the moments of a.
+
+    Args:
+        instance (Instance): the Ising instance.
+        result (dict): the output of dynamics.run on that instance.
+        times (float, list or array of float, or None): one to four moments, in simulation time, each shown at the
+            nearest record (default: four, spread over the window).
+        window (pair of float, or None): (start, end), in simulation time, to show only that stretch of the run.
+        relative (bool): measure the spins against the signs of the run's last record (default), or show them as
+            they are.
+        recent (float): in a, a dark ring marks a spin that changed sign at least once in the simulation time
+            (t - recent, t], t being that moment (0: no rings).
+        spins (str): 'rows' (default) draws c as one colored row per spin, in the order the spins last changed sign
+            (first to settle at the top); 'traces' draws one line per spin.
+        path (str or None): where to save the figure (None: do not save it).
+
+    Returns:
+        None: the figure is shown.
+    """
     _check_spins(spins)
     _check_recent(recent)
     keep = _window(result, window)
@@ -455,9 +490,17 @@ def show_evolution(instance, result, times=None, window=None, relative=True, rec
 
 
 def show_frozen(result, frozen, path=None):
-    """The energy of two runs from the same start, result (memory on) and frozen (memory frozen), each labeled with its
-    beta; the axis limits come from result. Make frozen with dynamics.run(instance, beta=0, max_t=result['t_end'],
-    memory_init=result['memory_init'], seed=result['seed'], dt=result['dt'])."""
+    """Figure: the energy of two runs from the same start, one with the memory on and one with it frozen.
+
+    Args:
+        result (dict): the run with the memory on, the output of dynamics.run; the axis limits come from it.
+        frozen (dict): the run with the memory frozen: dynamics.run(instance, beta=0, max_t=result['t_end'],
+            memory_init=result['memory_init'], seed=result['seed'], dt=result['dt']).
+        path (str or None): where to save the figure (None: do not save it).
+
+    Returns:
+        None: the figure is shown.
+    """
     with plt.rc_context(STYLE):
         fig, ax = plt.subplots(figsize=(6.4, 3.2))
         _energy_axis(ax, result['t'], result['E'], label=_beta_label(result['beta']))
@@ -473,8 +516,7 @@ def show_frozen(result, frozen, path=None):
 
 
 def _pick_frames(t, s, n):
-    """Up to n record indices (repeats dropped), evenly spaced on a clock that is half simulation time and half spin
-    flips, so the animation slows down where many spins flip."""
+    """Up to n record indices, evenly spaced on a clock that is half simulation time and half spin flips."""
     sigma = signs(s.reshape(len(t), -1))
     activity = np.concatenate([[0], np.cumsum((sigma[1:] != sigma[:-1]).sum(1))]).astype(float)
     clock = (t - t[0]) / max(t[-1] - t[0], 1e-9) + activity / max(activity[-1], 1)
@@ -483,14 +525,25 @@ def _pick_frames(t, s, n):
 
 def movie(instance, result, path=None, relative=True, recent=None, spins='traces', frames=80, fps=8, dpi=100,
           colors=128):
-    """A GIF of a run in the four views of show_evolution, with a cursor moving along the right-hand panels. A dark ring
-    marks a spin that changed sign at least once since the previous frame, or, with a number for `recent`, in the
-    simulation time (t - recent, t] (0: no rings). path: where to write the GIF (None: do not write it). relative,
-    spins: as in show_evolution, but spins defaults to 'traces'. frames: at most this many, at most one per record, and
-    fewer where many spins flip between two records. fps: frames per second, at most 50 (browsers slow faster GIFs
-    down), with a 2.5 s rest on the last frame; a GIF stores whole hundredths of a second, so 5, 10, 20, 25, or 50 is
-    exact and 8 gives 120 ms frames. dpi: 100 gives frames 960 pixels wide. colors: the number of colors per frame, 1 to
-    256. Returns the GIF's bytes, for show_gif."""
+    """A GIF of a run in the four views of show_evolution, with a cursor moving along the right-hand panels.
+
+    Args:
+        instance (Instance): the Ising instance.
+        result (dict): the output of dynamics.run on that instance.
+        path (str or None): where to write the GIF (None: do not write it).
+        relative (bool): as in show_evolution.
+        recent (float or None): as in show_evolution; None (default) rings the spins that changed sign at least once
+            since the previous frame.
+        spins (str): as in show_evolution, but the default is 'traces'.
+        frames (int): at most this many (2 or more), at most one per record, and fewer where many spins flip between
+            two records.
+        fps (float): frames per second, at most 50; a GIF stores whole hundredths of a second, so 8 gives 120 ms frames.
+        dpi (float): dots per inch; 100 gives frames 960 pixels wide.
+        colors (int): the number of colors per frame, 1 to 256.
+
+    Returns:
+        bytes: the GIF, for show_gif (the last frame rests for 2.5 s).
+    """
     _check_spins(spins)
     _check_recent(recent, none_ok=True)
     if not (isinstance(frames, Integral) and frames >= 2):
@@ -547,8 +600,15 @@ def movie(instance, result, path=None, relative=True, recent=None, spins='traces
 
 
 def show_gif(data, width=None):
-    """Show GIF bytes in a notebook as an HTML image: viewers built on nbconvert, such as nbviewer, drop image/gif
-    outputs but keep HTML."""
+    """Show a GIF in a notebook as an HTML image (viewers built on nbconvert drop GIF outputs but keep HTML).
+
+    Args:
+        data (bytes): the GIF, as `movie` returns it.
+        width (int or None): the width of the image in pixels (None: the GIF's own).
+
+    Returns:
+        IPython.display.HTML: the image, which a notebook displays when it ends a cell.
+    """
     from base64 import b64encode
     from IPython.display import HTML
     size = f' width="{width}"' if width else ''

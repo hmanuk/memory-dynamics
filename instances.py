@@ -19,27 +19,47 @@ class Instance:
     """A 2D Ising lattice of L x L spins that wraps around at its edges.
 
     J[0][r, c] is the bond between spin (r, c) and the spin below it, (r + 1, c); J[1][r, c] the bond between (r, c) and
-    the spin to its right, (r, c + 1). J > 0 asks the two spins to agree, J < 0 to disagree, J = 0 means no bond."""
+    the spin to its right, (r, c + 1). J > 0 asks the two spins to agree, J < 0 to disagree, J = 0 means no bond.
+    """
     J: np.ndarray           # shape (2, L, L)
     E_gs: float             # the lowest possible energy
     solution: np.ndarray    # the planted solution: one +-1 setting with energy E_gs, shape (L, L)
 
     @property
     def L(self):
+        """The lattice size: the instance has L x L spins."""
         return self.J.shape[1]
 
 
 def energy(sigma, instance):
-    """Ising energy of a setting sigma of +-1 spins (shape (L, L))."""
+    """Ising energy of a setting of +-1 spins.
+
+    Args:
+        sigma (int array, shape (L, L)): the +-1 spins.
+        instance (Instance): the Ising instance.
+
+    Returns:
+        float: the energy E = - sum over bonds of J_ij sigma_i sigma_j.
+    """
     return -sum((instance.J[d] * sigma * np.roll(sigma, -1, d)).sum() for d in range(2))
 
 
 def planted_loops(L=16, alpha=0.3, seed=0):
     """Planted frustrated loops (Hen et al. 2015), built as in Sheldon et al. (2019).
 
-    Constructed from round(alpha * L**2) random loops, each at least 6 bonds long, that are added together. Each loop is the closed part of a
-    random walk that stops when it first returns to a site it has visited, with no backtracking. At most one bond is violated in each loop. 
-    By construction, the all +1 state is a ground state. A random relabeling (gauge transformation) of the spins hides that solution."""
+    Constructed from round(alpha * L**2) random loops, each at least 6 bonds long, that are added together. Each loop is
+    the closed part of a random walk that stops when it first returns to a site it has visited, with no backtracking. At
+    most one bond is violated in each loop. By construction, the all +1 state is a ground state. A random relabeling
+    (gauge transformation) of the spins hides that solution.
+
+    Args:
+        L (int): the lattice size, 3 or more.
+        alpha (float): the number of loops per spin.
+        seed (int): random seed for the loops and the relabeling.
+
+    Returns:
+        Instance: the bonds J, the lowest energy E_gs, and the planted solution.
+    """
     if L < 3:
         raise ValueError('L must be at least 3: smaller lattices hold no loop of 6 bonds')
     n_loops = round(alpha * L * L)
@@ -64,6 +84,7 @@ def planted_loops(L=16, alpha=0.3, seed=0):
 
 
 def _random_loop(L, rng, lmin=6):
+    """A random loop of at least lmin bonds, as a list of sites (r, c): the closed part of a walk."""
     moves = [(1, 0), (-1, 0), (0, 1), (0, -1)]
     while True:
         site = tuple(int(a) for a in rng.integers(L, size=2))
@@ -90,6 +111,13 @@ def _bond(a, b, L):
 
 
 def has_bond(instance):
-    """Which spins have at least one bond, as a flat boolean array of length L * L."""
+    """Which spins have at least one bond.
+
+    Args:
+        instance (Instance): the Ising instance.
+
+    Returns:
+        bool array, shape (L * L,): True for each spin that has a bond; spin (r, c) is at index r * L + c.
+    """
     on = instance.J != 0
     return (on[0] | on[1] | np.roll(on[0], 1, 0) | np.roll(on[1], 1, 1)).ravel()

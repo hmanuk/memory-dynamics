@@ -16,11 +16,19 @@ from instances import energy
 
 
 def signs(s):
-    """The +-1 spins that continuous spins s stand for: their signs, with sgn(0) = +1."""
+    """The +-1 spins that continuous spins stand for.
+
+    Args:
+        s (float array, any shape): continuous spins.
+
+    Returns:
+        int array, same shape as s: their signs, +-1, with sgn(0) = +1.
+    """
     return np.where(s >= 0, 1, -1)
 
 
 def _rhs(s, x, J, beta, gamma):
+    """The right-hand sides ds/dt and dx/dt of the two equations in the module docstring."""
     ds, dx = np.zeros_like(s), np.empty_like(x)
     for d in range(2):
         Jd, abs_J, sign_J = J[d], np.abs(J[d]), np.sign(J[d])
@@ -36,18 +44,28 @@ def _rhs(s, x, J, beta, gamma):
 def run(instance, beta=1 / 518, gamma=0.7, memory_init=0.99, seed=0, max_t=40_000, record_every_t=1.0, dt=0.1):
     """Memory dynamics on an instance.
 
-    beta            the memory's rate (beta = 0 freezes every memory)
-    gamma           the memory's tolerance: a bond's memory rises while |J_ij| C_ij > gamma, and sinks otherwise
-    memory_init     every memory's value at t = 0, strictly between 0 and 1
-    seed            sets the random continuous spins at t = 0, each uniform in [-1, 1]
-    max_t           the simulation time at which the run gives up; it stops earlier at its first ground state (checked
-                    every 1/dt time steps and at every record)
-    record_every_t  the simulation time between records, rounded to whole time steps, plus a record at the end
-    dt              the Euler time step
+    Args:
+        instance (Instance): the Ising instance.
+        beta (float): the memory's rate (beta = 0 freezes every memory).
+        gamma (float): the memory's tolerance: a bond's memory rises while |J_ij| C_ij > gamma, and sinks otherwise.
+        memory_init (float): every memory's value at t = 0, strictly between 0 and 1.
+        seed (int): sets the random continuous spins at t = 0, each uniform in [-1, 1].
+        max_t (float): the simulation time at which the run gives up; it stops earlier at its first ground state
+            (checked every 1/dt time steps and at every record).
+        record_every_t (float): the simulation time between records, rounded to whole time steps, plus a record
+            at the end.
+        dt (float): the Euler time step.
 
-    Returns a dict: t (simulation time of each record), E (energy above the ground state), s (continuous spins, shape
-    (records, L, L)), x (memories, shape (records, 2, L, L)), solved, t_end (the simulation time at which the run
-    stopped), and the settings beta, gamma, memory_init, seed, max_t, record_every_t, and dt."""
+    Returns:
+        dict:
+            t (float array, shape (records,)): the simulation time of each record, from 0 to t_end.
+            E (float array, shape (records,)): the energy above the ground state at each record.
+            s (float array, shape (records, L, L)): the continuous spins.
+            x (float array, shape (records, 2, L, L)): the memories, laid out as J (0 where there is no bond).
+            solved (bool): whether the run reached a ground state.
+            t_end (float): the simulation time at which the run stopped.
+            beta, gamma, memory_init, seed, max_t, record_every_t, dt: the settings.
+    """
     if not 0 < memory_init < 1:
         raise ValueError('memory_init: give a value strictly between 0 and 1 (a memory at 0 or 1 never moves)')
     if not dt > 0:
@@ -70,7 +88,7 @@ def run(instance, beta=1 / 518, gamma=0.7, memory_init=0.99, seed=0, max_t=40_00
             e = energy(signs(s), instance) - instance.E_gs
             solved = bool(e <= 1e-9)
             if n % keep == 0 or solved or n == steps:
-                t.append(n * dt)
+                t.append(float(n * dt))
                 E.append(e)
                 ss.append(s.astype(np.float32))
                 xs.append(x.astype(np.float32))

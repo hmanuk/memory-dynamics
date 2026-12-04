@@ -3,7 +3,7 @@
 Two sign changes are linked if they are at most a window w apart in simulation time and are on the same spin or on two
 spins that share a bond. An avalanche is a set of sign changes connected by such links, and its size n counts each of
 its spins once. This follows Sipling, Zhang & Di Ventra (Phys. Rev. E 112, 014124, 2025), with bonds in place of
-lattice neighbors. The window is a choice, and the sizes depend on it: compare several, next to `shuffled`.
+lattice neighbors. Sizes of avalanches depend on the choice of the window w.
 
 This is an experiment built on the scripts in the repository's root (dynamics.py and plotting.py). Put the root on
 sys.path before importing this script, as the first cell of avalanches.ipynb does.
@@ -49,20 +49,25 @@ def _neighbors(instance):
 
 
 def flips(instance, result, after_t=60.0):
-    """Every sign change of a run, read off its records (result: the output of dynamics.run on this instance).
+    """Every sign change of a run, read off its records.
 
-    after_t         sign changes up to this simulation time are left out; the default skips the first descent from the
-                    random start at the default settings
+    Args:
+        instance (Instance): the Ising instance.
+        result (dict): the output of dynamics.run on that instance.
+        after_t (float): sign changes up to this simulation time are left out (60 skips the first descent at
+            default settings).
 
-    A sign change is seen when a spin's sign differs between two consecutive records, and it gets the simulation time
-    of the later one. So a spin that changes sign and changes back between two records is missed, and times are sharp
-    only to the simulation time between records. At the default settings, records 1.0 apart (the default of
-    dynamics.run) miss no sign change after the first descent in the runs we checked; what they do to the window is
-    said in `find`.
+    Returns:
+        dict of arrays with one entry per sign change, in order of simulation time:
+            t (float array): the simulation time of the record that first shows it.
+            spin (int array): the flat index r * L + c of the spin.
+            dE (float array): the change of the Ising energy it makes (the sign changes of one record applied in
+                order of spin).
+        plus the setting after_t and the lattice size L (int).
 
-    Returns a dict of arrays with one entry per sign change, in order of simulation time: t (the simulation time of the
-    record that first shows it), spin (the flat index r * L + c of the spin), and dE (the change of the Ising energy it
-    makes, with the changes of one record applied in order of spin), plus the setting after_t and the lattice size L."""
+    Note:
+        A spin that changes sign and changes back between two records is missed.
+    """
     if result['s'].shape[1:] != instance.J.shape[1:]:
         raise ValueError('result: give a run of this instance (the lattices differ in size)')
     up = result['s'].reshape(len(result['s']), -1) >= 0                 # the sign of every spin at every record
@@ -78,27 +83,26 @@ def flips(instance, result, after_t=60.0):
 
 
 def find(instance, flips, w=5.0):
-    """The avalanches of a run: sets of sign changes that are close in space and in simulation time.
+    """The avalanches of a run: sets of sign changes linked in space and simulation time (see the module docstring).
 
-    flips           the sign changes, as `flips` or `shuffled` returns them
-    w               the window: the longest simulation time between two linked sign changes
+    Args:
+        instance (Instance): the Ising instance.
+        flips (dict): the output of avalanches.flips or avalanches.shuffled.
+        w (float): the window, the longest simulation time between two linked sign changes.
 
-    Two sign changes are linked if they are at most w apart and are on the same spin or on two spins that share a bond.
-    An avalanche is a set of sign changes connected by such links. No window stood out as the natural one in our runs:
-    a longer window joins avalanches together, so compare several. The times are those of the records, so w is sharp
-    only to the simulation time between records: for a window near that, record the run more finely. A run cuts its
-    last avalanche short where it stops, and after_t can cut the first.
+    Returns:
+        dict of arrays (flips: a list) with one entry per avalanche, in order of their first sign change:
+            t (float array): the simulation time of its first sign change.
+            duration (float array): the simulation time from its first sign change to its last.
+            size (int array): n, the number of different spins that change sign.
+            reach (int array): r, the largest distance from its first spin to another of its spins, in lattice steps.
+            dE (float array): the change of the Ising energy that its sign changes make together.
+            flips (list of int arrays): the indices of its sign changes in `flips`, in order of simulation time.
+        plus the setting w and the lattice size L (int).
 
-    Returns a dict with one entry per avalanche, in order of their first sign change:
-      t         the simulation time of its first sign change
-      duration  the simulation time from its first sign change to its last
-      size      n, the number of different spins that change sign
-      reach     r, the largest distance from its first spin to another of its spins, in lattice steps (rows plus
-                columns, the short way around the edges); its first spin is that of its first sign change in `flips`,
-                which for the output of avalanches.flips is the lowest index if several change sign in one record
-      dE        the change of the Ising energy that its sign changes make together
-      flips     a list: for each avalanche, the indices of its sign changes in `flips`, in order of simulation time
-    and the settings w and L."""
+    Note:
+        A run cuts its last avalanche short where it stops, and after_t (in avalanches.flips) can cut the first.
+    """
     if not w >= 0:
         raise ValueError('w: give a simulation time of 0 or more')
     t, spin, dE = np.asarray(flips['t'], float), np.asarray(flips['spin'], int), np.asarray(flips['dE'], float)
@@ -111,6 +115,7 @@ def find(instance, flips, w=5.0):
     parent = list(range(len(t)))                    # union-find over the sign changes
 
     def root(i):
+        """The first sign change of the set that sign change i is in, shortening the path to it on the way."""
         while parent[i] != i:
             parent[i] = parent[parent[i]]
             i = parent[i]
@@ -143,22 +148,33 @@ def find(instance, flips, w=5.0):
 
 
 def shuffled(flips, seed=0):
-    """The same sign changes with their spins shuffled among them (seed: of the shuffle). Every sign change keeps its
-    simulation time, and every spin keeps how often it changes sign, but which spins change sign together is left to
-    chance. The avalanches that `find` makes of these are the ones that chance alone links at that window. dE has no
-    meaning here and is NaN."""
+    """The sign changes of a run with their spins shuffled among them, to find what chance alone links.
+
+    Every sign change keeps its simulation time, and every spin keeps how often it changes sign.
+
+    Args:
+        flips (dict): the output of avalanches.flips.
+        seed (int): random seed for the shuffle.
+
+    Returns:
+        dict: like `flips`, with the spins shuffled and dE set to NaN (it has no meaning here).
+    """
     spin = np.random.default_rng([seed, 2]).permutation(np.asarray(flips['spin']))
     return dict(flips, spin=spin, dE=np.full(len(spin), np.nan))
 
 
 def size_distribution(sizes, bins_per_decade=5):
-    """P(n) of avalanche sizes (whole numbers, 1 or more) on logarithmic bins of whole numbers: about bins_per_decade
-    of them for each factor of 10 in size, and fewer among the smallest sizes, where edges that round to the same whole
-    number merge.
+    """P(n) of avalanche sizes on logarithmic bins of whole numbers.
 
-    Returns two arrays, one entry per bin that holds an avalanche: the geometric middle of the bin's sizes, and the
-    share of all avalanches in the bin divided by the number of sizes it covers (with the default bins, P at n = 1 is
-    the share of size 1)."""
+    Args:
+        sizes (list or array of int): the avalanche sizes.
+        bins_per_decade (float): about this many bins for each factor of 10 in size (fewer among the smallest sizes).
+
+    Returns:
+        tuple (n, P) of float arrays, with one entry per bin that holds an avalanche:
+            n: the geometric middle of the bin's sizes.
+            P: the share of all avalanches in the bin, divided by the number of sizes the bin covers.
+    """
     if not bins_per_decade > 0:
         raise ValueError('bins_per_decade: give a number above 0')
     sizes = np.asarray(sizes)
@@ -196,8 +212,7 @@ def _by_window(found):
 
 
 def _count_ticks(ax, axis, lo, hi):
-    """Label a logarithmic axis ('x' or 'y') of whole numbers at 1, 2, 5, 10, 20, 50, ... between lo and hi, or at
-    every whole number if the axis ends below 10."""
+    """Label a logarithmic axis ('x' or 'y') at 1, 2, 5, 10, ... between lo and hi (every whole number if hi < 10)."""
     steps = (1, 2, 5) if hi >= 10 else range(1, 10)
     ticks = [m * 10 ** k for k in range(10) for m in steps if lo <= m * 10 ** k <= hi]
     getattr(ax, f'set_{axis}ticks')(ticks, [f'{tick:,}' for tick in ticks])
@@ -205,18 +220,21 @@ def _count_ticks(ax, axis, lo, hi):
 
 
 def show_run(instance, result, flips, found, which=None, path=None):
-    """One run's avalanches: (a) one avalanche on the lattice (default: the largest, and the first of those if several
-    tie; `which` picks another by its index in `found`), and over simulation time (b) the energy and (c) the size n of
-    every avalanche, drawn at the simulation time t_0 of its first sign change, with a dashed line at the avalanche of
-    a.
+    """Figure: one run's avalanches.
 
-    In a, the large dots are the avalanche's spins, darker the later they first change sign (the scale ends at its last
-    sign change), with a dark ring on the first; an orange glow marks the bonds that are violated at the record before
-    t_0. The lattice wraps around, so an avalanche can leave at one edge and come back in at the opposite one. The line
-    above the lattice gives the window w, t_0, the size n, the reach r, and the energy change (left out for shuffled
-    sign changes).
+    (a) One avalanche on the lattice, and over simulation time (b) the energy and (c) the size n of every avalanche.
 
-    flips, found: the outputs of avalanches.flips(instance, result) and avalanches.find(instance, flips)."""
+    Args:
+        instance (Instance): the Ising instance.
+        result (dict): the output of dynamics.run on that instance.
+        flips (dict): the output of avalanches.flips(instance, result).
+        found (dict): the output of avalanches.find(instance, flips).
+        which (int or None): the index in `found` of the avalanche to show in a (None: the largest; the first of a tie).
+        path (str or None): where to save the figure (None: do not save it).
+
+    Returns:
+        None: the figure is shown.
+    """
     if not isinstance(found, dict):
         raise ValueError('found: give one output of avalanches.find, not a list of them')
     if not result['s'].shape[1] == found['L'] == instance.L:
@@ -287,8 +305,7 @@ def show_run(instance, result, flips, found, which=None, path=None):
 
 
 def _size_bins(top, widest=None):
-    """Bins of avalanche sizes that double in width, up to `top`: (1, 1), (2, 2), (3, 4), (5, 8), ... With `widest`,
-    the bin that starts there also takes every larger size."""
+    """Bins of sizes that double in width up to `top`: (1, 1), (2, 2), (3, 4), ...; one bin from `widest` on."""
     bins, lo, hi = [(1, 1)], 2, 2
     while lo <= top:
         if widest is not None and lo >= widest:
@@ -300,8 +317,7 @@ def _size_bins(top, widest=None):
 
 
 def _along(ax, x, y, k, text):
-    """Write text just above the line through (x, y), centered on its point k and turned to follow it, unless that
-    point is outside the axes. Call this once the axes have their scales and limits."""
+    """Write text along the line through (x, y) at point k; call this once the axes have their scales and limits."""
     (x0, y0), here, (x1, y1) = ax.transData.transform([(x[k - 1], y[k - 1]), (x[k], y[k]), (x[k + 1], y[k + 1])])
     if ax.bbox.contains(*here):
         ax.text(x[k], y[k], text, rotation=np.degrees(np.arctan2(y1 - y0, x1 - x0)), rotation_mode='anchor',
@@ -309,19 +325,20 @@ def _along(ax, x, y, k, text):
 
 
 def show_statistics(found, shuffled=(), w=5.0, path=None):
-    """The avalanches of many runs together.
+    """Figure: the avalanches of many runs together.
 
-    found       a list of avalanches.find outputs: any number of runs, at one or more windows
-    shuffled    the same for avalanches.shuffled sign changes, drawn dashed in a
-    w           the window whose avalanches b and c show
+    (a) P(n), the share of avalanches at each size n, one line per window. (b) The reach r against the size n. (c) The
+    energy change that all avalanches of each size bin make together, per run.
 
-    (a) P(n), the share of avalanches at each size n: one line per window, darker the longer the window, and dashed
-    with open squares for the shuffled sign changes. (b) The reach r against the size n: a dot per pair (n, r), larger
-    the more avalanches have it, and a line through the median r of each size bin (bins double in width: 2, 3-4, 5-8,
-    ...) that holds at least three avalanches, if two or more bins do. The gray lines are the two extremes, a chain of
-    spins (r = n - 1) and a filled diamond (n = 2r^2 + 2r + 1), and r = L, which no reach on the lattice exceeds.
-    (c) The energy change that all avalanches of each size bin make together, per run; avalanches of 33 or more spins
-    share the last bar."""
+    Args:
+        found (list of dict, or dict): avalanches.find outputs: any number of runs, at one or more windows.
+        shuffled (list of dict, or dict): avalanches.find outputs for avalanches.shuffled sign changes, dashed in a.
+        w (float): the window whose avalanches b and c show.
+        path (str or None): where to save the figure (None: do not save it).
+
+    Returns:
+        None: the figure is shown.
+    """
     groups, null = _by_window(found), _by_window(shuffled)
     if w not in groups:
         raise ValueError(f'w: found holds no avalanches at window {w:,.10g}; its windows are ' +
